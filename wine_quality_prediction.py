@@ -1,55 +1,34 @@
-# Step 1: Import required libraries
-import pandas as pd
-import numpy as np
-import matplotlib.pyplot as plt
-import seaborn as sns
+# winequalityprediction.py
 import pickle
-from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import StandardScaler
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
+import numpy as np
+from pathlib import Path
 
-# Step 2: Load dataset
-data = pd.read_csv('winequality-red.csv', delimiter=';')
-print("First 5 rows:\n", data.head())
+BASE = Path(__file__).parent
 
-# Step 3: Convert quality to binary classification (Good >= 7)
-data['quality'] = data['quality'].apply(lambda q: 1 if q >= 7 else 0)
+def load_model_and_scaler(model_path="model.pkl", scaler_path="scaler.pkl"):
+    model_file = BASE / model_path
+    scaler_file = BASE / scaler_path
+    if not model_file.exists() or not scaler_file.exists():
+        raise FileNotFoundError("model.pkl or scaler.pkl not found. Train and save your model first.")
+    model = pickle.load(open(model_file, "rb"))
+    scaler = pickle.load(open(scaler_file, "rb"))
+    return model, scaler
 
-# Step 4: Split features and label
-X = data.drop('quality', axis=1)
-y = data['quality']
+model, scaler = load_model_and_scaler()
 
-# Step 5: Train-test split
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
-
-# Step 6: Feature scaling
-scaler = StandardScaler()
-X_train = scaler.fit_transform(X_train)
-X_test = scaler.transform(X_test)
-
-# Step 7: Train the model
-model = RandomForestClassifier()
-model.fit(X_train, y_train)
-
-# Step 8: Save model and scaler
-with open('model.pkl', 'wb') as model_file:
-    pickle.dump(model, model_file)
-
-with open('scaler.pkl', 'wb') as scaler_file:
-    pickle.dump(scaler, scaler_file)
-
-# Step 9: Make predictions
-y_pred = model.predict(X_test)
-
-# Step 10: Evaluate the model
-print("\nModel Evaluation:")
-print("Accuracy:", accuracy_score(y_test, y_pred))
-print("\nClassification Report:\n", classification_report(y_test, y_pred))
-
-# Step 11: Confusion matrix
-sns.heatmap(confusion_matrix(y_test, y_pred), annot=True, fmt='d', cmap='Blues')
-plt.title("Confusion Matrix")
-plt.xlabel("Predicted")
-plt.ylabel("Actual")
-plt.show()
+def predict_and_proba(feature_list):
+    """
+    feature_list: list or 1D numpy array of length 11 (order must match training)
+    returns: (pred_label, probability_percent)
+    """
+    arr = np.array([feature_list], dtype=float)
+    arr_scaled = scaler.transform(arr)
+    pred = model.predict(arr_scaled)[0]
+    # try predict_proba -> else fallback confidence 100 for predicted class
+    try:
+        proba = model.predict_proba(arr_scaled)[0]
+        confidence = float(proba[pred]) * 100.0
+    except Exception:
+        # fallback: if no predict_proba, use 100 for predicted class
+        confidence = 100.0
+    return int(pred), round(confidence, 2)
